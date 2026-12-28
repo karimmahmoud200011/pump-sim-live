@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Paper Sniper · Sorting Line</title>
+<style>
+  :root{
+    --bg:#07090c; --panel:#0d1116; --panel2:#11171e; --line:#1b2430;
+    --txt:#dfe7ef; --dim:#7b8b9c; --green:#22e07a; --red:#ff4d5e;
+    --amber:#ffb020; --cyan:#39d0ff; --violet:#9b7bff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:radial-gradient(1200px 600px at 50% -10%,#101922 0%,var(--bg) 60%);
+       color:var(--txt);font:13px/1.45 ui-monospace,SFMono-Regular,Menlo,monospace;
+       -webkit-text-size-adjust:100%}
+  .wrap{max-width:1280px;margin:0 auto;padding:14px 16px 40px}
+  header{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:6px 0 12px}
+  h1{font-size:15px;margin:0;letter-spacing:.16em;text-transform:uppercase;font-weight:700}
+  h1 span{color:var(--cyan)}
+  .badge{border:1px solid var(--line);border-radius:999px;padding:3px 10px;color:var(--dim);font-size:11px}
+  .badge b{color:var(--txt);font-weight:600}
+  .dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--dim);margin-right:6px;vertical-align:1px}
+  .live .dot{background:var(--green);box-shadow:0 0 8px var(--green);animation:pulse 1.6s infinite}
+  .live b{color:var(--green)}
+  .warn{border-color:#3a2a12}
+  .warn .dot{background:var(--amber);box-shadow:0 0 8px var(--amber);animation:pulse 1.1s infinite}
+  .warn b{color:var(--amber)}
+  .bad{border-color:#3a1620}
+  .bad .dot{background:var(--red);box-shadow:0 0 8px var(--red);animation:pulse .9s infinite}
+  .bad b{color:var(--red)}
+  @keyframes pulse{50%{opacity:.35}}
+  .kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:10px;margin-bottom:12px}
+  .kpi{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+       border-radius:10px;padding:9px 12px}
+  .kpi .l{color:var(--dim);font-size:10px;letter-spacing:.13em;text-transform:uppercase}
+  .kpi .v{font-size:19px;font-weight:700;margin-top:3px;font-variant-numeric:tabular-nums}
+  .kpi .s{font-size:10px;color:var(--dim)}
+  .pos{color:var(--green)} .neg{color:var(--red)}
+  .panel{background:linear-gradient(180deg,var(--panel2),var(--panel));border:1px solid var(--line);
+         border-radius:12px;overflow:hidden;margin-bottom:12px}
+  .panel h2{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
+            margin:0;padding:9px 12px;border-bottom:1px solid var(--line);display:flex;
+            justify-content:space-between;align-items:center;font-weight:600;gap:8px}
+  .panel h2 em{font-style:normal;color:var(--dim);letter-spacing:0;text-transform:none;font-size:11px;text-align:right}
+  canvas{display:block;width:100%;height:290px}
+  .cols{display:grid;grid-template-columns:1.55fr 1fr;gap:12px}
+  .tscroll{overflow-x:auto;-webkit-overflow-scrolling:touch}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  th,td{text-align:right;padding:5px 10px;border-bottom:1px solid rgba(27,36,48,.7);font-size:12px;white-space:nowrap}
+  th{color:var(--dim);font-weight:500;font-size:10px;letter-spacing:.1em;text-transform:uppercase}
+  th:first-child,td:first-child{text-align:left}
+  tbody tr:hover{background:rgba(57,208,255,.04)}
+  .sym{font-weight:700;color:var(--txt)} .sub{color:var(--dim);font-size:10px}
+  .bar{position:relative;height:4px;background:#1a2431;border-radius:3px;overflow:hidden;min-width:44px}
+  .bar i{position:absolute;inset:0 auto 0 0;background:currentColor;border-radius:3px}
+  .empty{color:var(--dim);padding:14px 12px;font-size:12px}
+  .arms{display:grid;grid-template-columns:1fr;gap:8px;padding:10px 12px}
+  .arm{display:flex;align-items:center;gap:8px}
+  .arm .name{width:92px;color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+  .arm .track{flex:1;height:6px;background:#16202b;border-radius:4px;overflow:hidden}
+  .arm .track i{display:block;height:100%;background:linear-gradient(90deg,var(--red),#ff8a5c)}
+  .arm .n{width:34px;text-align:right;font-weight:700}
+  .feed{display:flex;gap:16px;flex-wrap:wrap;padding:8px 12px;color:var(--dim);font-size:11px}
+  .feed b{color:var(--txt)}
+  footer{color:#4d5c6b;font-size:10.5px;text-align:center;padding-top:6px;line-height:1.7}
+  @media (max-width:760px){
+    .wrap{padding:10px 10px 30px}
+    h1{font-size:12px;letter-spacing:.12em}
+    .kpis{grid-template-columns:repeat(2,1fr);gap:8px}
+    .kpi .v{font-size:17px}
+    .cols{grid-template-columns:1fr}
+    canvas{height:210px}
+    .panel h2{font-size:9.5px;letter-spacing:.1em}
+    table{min-width:520px}
+    .arm .name{width:74px}
+    header{gap:8px}
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Grok Bot · <span>Sorting Line</span></h1>
+    <div class="badge" id="feedbadge"><span class="dot"></span><b>connecting</b></div>
+    <div class="badge">SOL <b id="solp">—</b></div>
+    <div class="badge">uptime <b id="up">0s</b></div>
+    <div class="badge" style="margin-left:auto;border-color:#2a2036;color:#b39cff">PAPER MODE · NO WALLET · NO TRANSACTIONS</div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi"><div class="l">Balance</div><div class="v" id="k-cash">$100.00</div><div class="s" id="k-cash-s">start 100</div></div>
+    <div class="kpi"><div class="l">Equity</div><div class="v" id="k-eq">$100.00</div><div class="s" id="k-eq-s">cash + open</div></div>
+    <div class="kpi"><div class="l">P&amp;L</div><div class="v" id="k-pnl">$0.00</div><div class="s" id="k-pnl-s">0.00%</div></div>
+    <div class="kpi"><div class="l">Open</div><div class="v" id="k-open">0</div><div class="s" id="k-open-s">unrealised $0.00</div></div>
+    <div class="kpi"><div class="l">Win rate</div><div class="v" id="k-wr">—</div><div class="s" id="k-wr-s">0 closed</div></div>
+    <div class="kpi"><div class="l">Detected</div><div class="v" id="k-det">0</div><div class="s" id="k-det-s">0 passed · 0 rejected</div></div>
+  </div>
+
+  <div class="panel">
+    <h2>Sorting line <em id="line-em">new pump.fun coins → arms check → pass or reject</em></h2>
+    <canvas id="line"></canvas>
+  </div>
+
+  <div class="cols">
+    <div class="panel">
+      <h2>Open trades <em id="open-em">entry · current · unrealised</em></h2>
+      <div class="tscroll">
+      <table><thead><tr><th>Coin</th><th>Entry</th><th>Price</th><th>Size</th><th>Value</th><th>uPnL</th><th>Peak</th><th>Age</th></tr></thead>
+      <tbody id="open-tb"><tr><td colspan="8" class="empty">no open trades yet</td></tr></tbody></table>
+      </div>
+    </div>
+    <div>
+      <div class="panel">
+        <h2>Arms <em>rejections by check</em></h2>
+        <div class="arms" id="arms"></div>
+      </div>
+      <div class="panel">
+        <h2>Equity <em id="eq-em">100.00</em></h2>
+        <canvas id="spark" style="height:110px"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="panel">
+    <h2>Trade log <em id="log-em">closed paper trades</em></h2>
+    <div class="tscroll">
+    <table><thead><tr><th>Coin</th><th>Entry</th><th>Exit</th><th>Size</th><th>P&amp;L</th><th>%</th><th>Peak</th><th>Held</th><th>Exit reason</th></tr></thead>
+    <tbody id="log-tb"><tr><td colspan="9" class="empty">no closed trades yet</td></tr></tbody></table>
+    </div>
+  </div>
+
+  <div class="panel"><div class="feed" id="feed"></div></div>
+
+  <footer>Simulated money only. Prices come from live pump.fun bonding-curve TradeEvents on a public Solana RPC.<br>
+  No keypair, no signature, no transaction. Not investment advice; the bot's own repo says it is not for production.</footer>
+</div>
+
+<script>
+/* ENGINE-START
+   Browser port of app.py + pumpfun_listen.py. Same borsh layouts, same offsets,
+   same paper rules. Runs entirely in the page: no server, no build step. */
+const ENGINE_SRC = true;
+const now = () => Date.now() / 1000;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const PUMP_PROGRAM_ID = "6EF8rrecthR5Dkzon8Nwu78hRvfCKubJ14M5uBEwF6P";
+const RPC_URL = "https://api.mainnet-beta.solana.com";
+// api.mainnet-beta first, then public fallbacks if the first refuses this origin.
+const WSS_ENDPOINTS = [
+  "wss://api.mainnet-beta.solana.com",
+  "wss://solana-rpc.publicnode.com",
+  "wss://api.mainnet-beta.solana.com"
+];
+
+// str(Signature.default()) — the all-zero signature no landed tx carries.
+const UNSIGNED = "1111111111111111111111111111111111111111111111111111111111111111";
+
+// The two log lines the pump.fun program writes when it creates a coin.
+const CREATE_LOG = "Program log: Instruction: Create";
+const CREATE_V2_LOG = "Program log: Instruction: CreateV2";
+
+// first 8 bytes of sha256("event:CreateEvent")
+const CREATE_EVENT_DISCRIMINATOR = new Uint8Array([27, 114, 169, 77, 222, 235, 99, 118]);
+// pumpfun TradeEvent discriminator, as in app.py
+const TRADE_DISC = new Uint8Array([189, 219, 127, 211, 78, 230, 97, 238]);
+
+const B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz";
+
+function b58encode(bytes) {
+  let zeros = 0;
+  while (zeros < bytes.length && bytes[zeros] === 0) zeros++;
+  let num = 0n;
+  for (let i = 0; i < bytes.length; i++) num = (num << 8n) + BigInt(bytes[i]);
+  let out = "";
+  while (num > 0n) { out = B58[Number(num % 58n)] + out; num /= 58n; }
+  return "1".repeat(zeros) + out;
+}
+
+function b64decode(s) {
+  const bin = atob(s);
+  const u = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+  return u;
+}
+
+function b64prefix(bytes, n) {
+  return btoa(String.fromCharCode.apply(null, bytes)).slice(0, n);
+}
+
+const CREATE_PREFIX = b64prefix(CREATE_EVENT_DISCRIMINATOR, 11);
+const TRADE_PREFIX = b64prefix(TRADE_DISC, 11);
+
+const CFG = {
+  bankroll: 100.0,      // simulated USD
+  position: 1.5,        // USD per trade
+  sl: 0.085,            // max loss per position (8.5%)
+  tp: 0.25,             // take profit on a pump
+  trail: 0.12,          // trail from the high once past +12%
+  max_hold: 40.0,       // seconds
+  max_open: 8,
+  entry_cost: 0.02,     // 1% pump fee + 1% slippage
+  exit_cost: 0.01,      // 1% fee
+  settle: 2.0,          // seconds of live trades before the arms decide
+  check_spacing: 1.0,   // seconds between fully-checked coins
+  min_liq_sol: 25.0,    // curve liquidity floor
+  max_top_holder: 0.15  // top non-curve wallet share of supply
+};
+
+// _CREATE_EVENT_FIELDS from pumpfun_listen.py, in the same order.
+const CREATE_EVENT_FIELDS = [
+  ["name", "string"],
+  ["symbol", "string"],
+  ["uri", "string"],
+  ["mint", "publicKey"],
+  ["bondingCurve", "publicKey"],
+  ["user", "publicKey"],
+  ["creator", "publicKey"],
+  ["timestamp", "i64"],
+  ["virtual_token_reserves", "u64"],
+  ["virtual_sol_reserves", "u64"],
+  ["real_token_reserves", "u64"],
+  ["token_total_supply", "u64"],
+  ["token_program", "publicKey"],
+  ["is_mayhem_mode", "bool"],
+  ["is_cashback_enabled", "bool"]
+];
+
+const TD = new TextDecoder();
+
+// Port of _parse_create_event: 8-byte discriminator, then the field list above.
+function parseCreateEvent(data, tokenStandardHint) {
+  if (data.length < 8) return null;
+  const dv = new DataView(data.buffer, data.byteOffset, data.byteLength);
+  let off = 8;
+  const p = {};
+  try {
+    for (const [name, type] of CREATE_EVENT_FIELDS) {
+      if (type === "string") {
+        if (off + 4 > data.length) throw new Error("short");
+        const len = dv.getUint32(off, true);
+        off += 4;
+        if (off + len > data.length) throw new Error("short");
+        p[name] = TD.decode(data.subarray(off, off + len));
+        off += len;
+      } else if (type === "publicKey") {
+        if (off + 32 > data.length) throw new Error("short");
+        p[name] = b58encode(data.subarray(off, off + 32));
+        off += 32;
+      } else if (type === "u64") {
+        if (off + 8 > data.length) throw new Error("short");
+        p[name] = Number(dv.getBigUint64(off, true));
+        off += 8;
+      } else if (type === "i64") {
+        if (off + 8 > data.length) throw new Error("short");
+        p[name] = Number(dv.getBigInt64(off, true));
+        off += 8;
+      } else if (type === "bool") {
+        p[name] = off < data.length ? !!data[off] : false;
+        off += 1;
+      }
+    }
+    p.token_standard = tokenStandardHint;
+    return p;
+  } catch (e) {
+    return null;
+  }
+}
+
+class Engine {
+  constructor() {
+    this.t0 = now();
+    this.cash = CFG.bankroll;
+    this.coins = new Map();        // mint -> coin
+    this.line = [];                // ordered mints, max 90
+    this.positions = new Map();    // mint -> position
+    this.trades = [];              // newest first, max 120
+    this.equity = [[now(), this.cash]];
+    this.feed = {
+      status: "connecting", frames: 0, creates: 0, trades: 0, trade_watch: 0,
+      last_event: 0.0, reconnects: 0, errs: 0, sub_ok: false, since: this.t0,
+      endpoint: ""
+    };
+    this.stats = {
+      detected: 0, skipped: 0, accepted: 0, rejected: 0, wins: 0, losses: 0,
+      realised: 0.0, peak: this.cash, max_dd: 0.0, check_ms: []
+    };
+    this.sol_usd = 59.27;
+    this.seen = new Map();
+    this.done = new Set();
+    this.pending = 0;
+    this.check_gate = 0.0;
+    this._sem = Promise.resolve();
+    this._rpc_last = 0.0;
+    this.rpc_calls = 0;
+    this.rpc_errors = 0;
+    this._epi = 0;
+    this._fails = 0;
+    this._retryT = null;
+    this._started = false;
+    this._sweeping = false;
+  }
+
+  // ---------- feed ----------
+  firstTime(sig) {
+    if (sig === UNSIGNED || this.seen.has(sig)) return false;
+    this.seen.set(sig, null);
+    if (this.seen.size > 20000) {
+      const k = this.seen.keys().next().value;
+      this.seen.delete(k);
+    }
+    return true;
+  }
+
+  start() {
+    if (this._started) return;
+    this._started = true;
+    this.connect();
+    setInterval(() => this.sweepOnce(), 500);
+    this.solPrice();
+  }
+
+  connect() {
+    const url = WSS_ENDPOINTS[this._epi % WSS_ENDPOINTS.length];
+    this.feed.endpoint = url;
+    this.feed.status = this.feed.sub_ok ? "reconnecting" : "connecting";
+    let ws;
+    try {
+      ws = new WebSocket(url);
+    } catch (e) {
+      this.feed.errs++;
+      this.feed.status = "reconnecting";
+      this.retry();
+      return;
+    }
+    this.ws = ws;
+    ws.onopen = () => {
+      try {
+        ws.send(JSON.stringify({
+          jsonrpc: "2.0", id: 1, method: "logsSubscribe",
+          params: [{ mentions: [PUMP_PROGRAM_ID] }, { commitment: "processed" }]
+        }));
+      } catch (e) {
+        this.feed.errs++;
+      }
+    };
+    ws.onmessage = (ev) => {
+      this.feed.frames++;
+      this.feed.last_event = now();
+      this.handleFrame(ev.data);
+    };
+    ws.onerror = () => {
+      this.feed.errs++;
+    };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.feed.sub_ok = false;
+      this.feed.status = "reconnecting";
+      this.feed.reconnects++;
+      this._fails++;
+      if (this._fails >= 3) { this._epi++; this._fails = 0; }
+      this.retry();
+    };
+  }
+
+  retry() {
+    if (this._retryT) return;
+    this._retryT = setTimeout(() => {
+      this._retryT = null;
+      this.connect();
+    }, 3000);
+  }
+
+  handleFrame(raw) {
+    let d;
+    try { d = JSON.parse(raw); } catch (e) { return; }
+    if (d.id === 1 && d.result !== undefined) {
+      this.feed.sub_ok = true;
+      this.feed.status = "live";
+      this._fails = 0;
+      return;
+    }
+    if (d.method !== "logsNotification") return;
+    const val = d.params && d.params.result && d.params.result.value;
+    if (!val) return;
+    if (val.err !== null && val.err !== undefined) return;
+    const logs = val.logs || [];
+    let isCreate = logs.indexOf(CREATE_LOG) !== -1 || logs.indexOf(CREATE_V2_LOG) !== -1;
+    const isV2 = logs.indexOf(CREATE_V2_LOG) !== -1;
+    for (const line of logs) {
+      if (line.indexOf("Program data:") === -1) continue;
+      const parts = line.split("Program data: ");
+      const enc = (parts[1] || "").trim();
+      if (!enc) continue;
+      if (isCreate && enc.indexOf(CREATE_PREFIX) === 0) {
+        this.onCreate(enc, val.signature || "", isV2);
+        isCreate = false;
+      } else if (enc.indexOf(TRADE_PREFIX) === 0) {
+        this.onTrade(enc);
+      }
+    }
+    this.feed.last_event = now();
+  }
+
+  onCreate(enc, sig, isV2) {
+    if (!this.firstTime(sig)) return;
+    let p = null;
+    try {
+      p = parseCreateEvent(b64decode(enc), isV2 ? "token2022" : "legacy");
+    } catch (e) {
+      return;
+    }
+    if (!p || p.mint === undefined) return;
+    const mint = p.mint;
+    if (this.coins.has(mint) || this.done.has(mint)) return;
+    const vsol = p.virtual_sol_reserves / 1e9;
+    const vtok = p.virtual_token_reserves / 1e6;
+    const price = vtok ? vsol / vtok : 0.0;
+    const coin = {
+      id: mint.slice(0, 6), mint: mint, symbol: (p.symbol || "?").slice(0, 12),
+      name: (p.name || "?").slice(0, 28), creator: p.creator || "",
+      curve: p.bondingCurve || "", std: p.token_standard || "legacy",
+      mayhem: !!p.is_mayhem_mode, created: now(),
+      vtok: vtok, vsol: vsol, supply: p.token_total_supply / 1e6,
+      price0: price, price: price, liq: vsol,
+      state: "incoming", verdict: null, reasons: [], arm: null,
+      holders: {}, top_share: 0.0, checked_at: null, note: ""
+    };
+    this.coins.set(mint, coin);
+    this.line.push(mint);
+    if (this.line.length > 90) this.line.shift();
+    this.stats.detected++;
+    this.feed.creates++;
+    this.inspect(coin);
+  }
+
+  onTrade(enc) {
+    let b;
+    try { b = b64decode(enc); } catch (e) { return; }
+    if (b.length < 113) return;
+    this.feed.trades++;
+    const mint = b58encode(b.subarray(8, 40));
+    const coin = this.coins.get(mint);
+    if (!coin) return;
+    this.feed.trade_watch++;
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+    const sol_amt = Number(dv.getBigUint64(40, true));
+    const tok_amt = Number(dv.getBigUint64(48, true));
+    const is_buy = b[56] !== 0;
+    const user = b58encode(b.subarray(57, 89));
+    const vsol = Number(dv.getBigUint64(97, true));
+    const vtok = Number(dv.getBigUint64(105, true));
+    if (vtok) {
+      coin.price = (vsol / 1e9) / (vtok / 1e6);
+      coin.liq = vsol / 1e9;
+    }
+    const h = coin.holders;
+    const delta = is_buy ? tok_amt / 1e6 : -tok_amt / 1e6;
+    h[user] = (h[user] || 0.0) + delta;
+    if (coin.supply) {
+      let top = 0.0;
+      for (const k in h) { if (h[k] > top) top = h[k]; }
+      coin.top_share = top / coin.supply;
+    }
+    const pos = this.positions.get(mint);
+    if (pos) this.mark(pos, coin.price);
+  }
+
+  // ---------- arms ----------
+  async inspect(coin) {
+    if (this.pending >= 6) {
+      coin.state = "skipped"; coin.verdict = "SKIP";
+      coin.reasons = ["throughput cap: public RPC"];
+      this.stats.skipped++;
+      return;
+    }
+    this.pending++;
+    try {
+      await this._inspect(coin);
+    } finally {
+      this.pending--;
+    }
+  }
+
+  lock(fn) {
+    const prev = this._sem;
+    let release;
+    this._sem = new Promise((r) => (release = r));
+    return prev.then(async () => {
+      try { return await fn(); } finally { release(); }
+    });
+  }
+
+  async _inspect(coin) {
+    await this.lock(async () => {
+      const gap = this.check_gate - now();
+      if (gap > 0) await sleep(gap * 1000);
+      this.check_gate = now() + CFG.check_spacing;
+      coin.state = "inspecting";
+      await sleep(CFG.settle * 1000);
+      const t_start = now();
+      const reasons = [];
+      let arm = null;
+      // Arm 1: liquidity
+      if (coin.liq < CFG.min_liq_sol) {
+        reasons.push("liquidity " + coin.liq.toFixed(1) + " SOL < " + CFG.min_liq_sol.toFixed(0));
+        arm = arm || "liquidity";
+      }
+      // Arm 2: holder concentration, from live trades
+      if (coin.top_share > CFG.max_top_holder) {
+        reasons.push("top holder " + (coin.top_share * 100).toFixed(1) + "% > " + (CFG.max_top_holder * 100).toFixed(0) + "%");
+        arm = arm || "holders";
+      }
+      // Arm 3: mint authority, from the mint account
+      const mint_auth = await this.mintAuthority(coin.mint);
+      if (mint_auth === null) {
+        reasons.push("mint authority unreadable");
+        arm = arm || "mint";
+      } else if (mint_auth !== "revoked" && mint_auth !== PUMP_PROGRAM_ID) {
+        reasons.push("mint authority still open");
+        arm = arm || "mint";
+      }
+      coin.checked_at = now();
+      this.stats.check_ms.push(Math.round((now() - t_start) * 1000));
+      if (this.stats.check_ms.length > 50) this.stats.check_ms = this.stats.check_ms.slice(-50);
+      if (reasons.length) {
+        coin.state = "rejected"; coin.verdict = "REJECT";
+        coin.reasons = reasons; coin.arm = arm;
+        this.stats.rejected++;
+      } else if (this.positions.size >= CFG.max_open) {
+        coin.state = "skipped"; coin.verdict = "SKIP"; coin.reasons = ["slots full"];
+        this.stats.skipped++;
+      } else {
+        coin.state = "accepted"; coin.verdict = "PASS"; coin.reasons = [];
+        this.stats.accepted++;
+        this.openPosition(coin);
+      }
+    });
+  }
+
+  async rpcCall(method, params, tries) {
+    tries = tries || 3;
+    const gap = now() - this._rpc_last;
+    if (gap < 0.34) await sleep((0.34 - gap) * 1000);
+    this._rpc_last = now();
+    this.rpc_calls++;
+    for (let attempt = 0; attempt < tries; attempt++) {
+      try {
+        const ctl = new AbortController();
+        const to = setTimeout(() => ctl.abort(), 12000);
+        const r = await fetch(RPC_URL, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: method, params: params }),
+          signal: ctl.signal
+        });
+        clearTimeout(to);
+        const data = await r.json();
+        if (data && data.error) {
+          this.rpc_errors++;
+          if (attempt < tries - 1) { await sleep(800 * (attempt + 1)); continue; }
+          return null;
+        }
+        return data ? data.result : null;
+      } catch (e) {
+        this.rpc_errors++;
+        await sleep(500);
+      }
+    }
+    return null;
+  }
+
+  async mintAuthority(mint) {
+    const res = await this.rpcCall("getAccountInfo", [mint, { encoding: "jsonParsed" }]);
+    if (!res || !res.value) return null;
+    const info = ((((res.value.data || {}).parsed) || {}).info) || {};
+    const auth = info.mintAuthority;
+    return (auth === null || auth === undefined) ? "revoked" : auth;
+  }
+
+  // ---------- paper broker ----------
+  openPosition(coin) {
+    const size = Math.min(CFG.position, this.cash);
+    if (size <= 0.5) {
+      coin.state = "skipped"; coin.verdict = "SKIP"; coin.reasons = ["no cash"];
+      return;
+    }
+    const price = coin.price || coin.price0;
+    if (!price) {
+      coin.state = "skipped"; coin.verdict = "SKIP"; coin.reasons = ["no price"];
+      return;
+    }
+    this.cash -= size;
+    const invested = size * (1 - CFG.entry_cost);
+    const pos = {
+      mint: coin.mint, symbol: coin.symbol, name: coin.name,
+      entry: price, price: price, size: size, invested: invested,
+      tokens: invested / price, opened: now(), high: price, low: price,
+      value: invested, upnl: invested - size,
+      upnl_pct: -CFG.entry_cost, mfe: 0.0
+    };
+    this.positions.set(coin.mint, pos);
+    coin.state = "traded";
+  }
+
+  mark(pos, price) {
+    pos.price = price;
+    pos.high = Math.max(pos.high, price);
+    pos.low = Math.min(pos.low, price);
+    pos.value = pos.tokens * price;
+    pos.upnl = pos.value - pos.size;
+    pos.upnl_pct = pos.size ? pos.upnl / pos.size : 0.0;
+    pos.mfe = Math.max(pos.mfe || 0.0, pos.upnl_pct);
+  }
+
+  close(pos, reason) {
+    const gross = pos.tokens * pos.price;
+    const net = gross * (1 - CFG.exit_cost);
+    this.cash += net;
+    const pnl = net - pos.size;
+    this.stats.realised += pnl;
+    if (pnl > 0) this.stats.wins++; else this.stats.losses++;
+    this.trades.unshift({
+      symbol: pos.symbol, mint: pos.mint.slice(0, 6), entry: pos.entry,
+      exit: pos.price, size: pos.size, pnl: pnl,
+      pnl_pct: pos.size ? pnl / pos.size : 0.0,
+      reason: reason, held: now() - pos.opened,
+      closed: now(), mfe: pos.mfe
+    });
+    if (this.trades.length > 120) this.trades.length = 120;
+    this.positions.delete(pos.mint);
+    this.done.add(pos.mint);
+  }
+
+  sweepOnce() {
+    if (this._sweeping) return;
+    this._sweeping = true;
+    try {
+      for (const pos of Array.from(this.positions.values())) {
+        const c = this.coins.get(pos.mint);
+        if (c && c.price && c.price !== pos.price) this.mark(pos, c.price);
+        const age = now() - pos.opened;
+        if (pos.upnl_pct <= -CFG.sl) this.close(pos, "stop");
+        else if (pos.upnl_pct >= CFG.tp) this.close(pos, "target");
+        else if (pos.mfe >= CFG.trail && pos.upnl_pct <= pos.mfe - CFG.trail) this.close(pos, "trail");
+        else if (age >= CFG.max_hold) this.close(pos, "timeout");
+      }
+      let open_val = 0;
+      for (const p of this.positions.values()) open_val += p.value;
+      this.equity.push([now(), this.cash + open_val]);
+      if (this.equity.length > 600) this.equity.shift();
+      if (this.coins.size > 400) {
+        const cutoff = now() - 600;
+        for (const [m, c] of Array.from(this.coins.entries())) {
+          if (c.created < cutoff && !this.positions.has(m)) this.coins.delete(m);
+        }
+      }
+      const eq = this.equity[this.equity.length - 1][1];
+      this.stats.peak = Math.max(this.stats.peak, eq);
+      this.stats.max_dd = Math.max(this.stats.max_dd, (this.stats.peak - eq) / this.stats.peak);
+    } finally {
+      this._sweeping = false;
+    }
+  }
+
+  async solPrice() {
+    while (true) {
+      try {
+        const r = await fetch("https://api.coinbase.com/v2/prices/SOL-USD/spot", { cache: "no-store" });
+        const d = await r.json();
+        this.sol_usd = parseFloat(d.data.amount);
+      } catch (e) {
+        try {
+          const r = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=solana&vs_currencies=usd", { cache: "no-store" });
+          const d = await r.json();
+          this.sol_usd = parseFloat(d.solana.usd);
+        } catch (e2) { /* keep last */ }
+      }
+      await sleep(90000);
+    }
+  }
+
+  // ---------- state ----------
+  state() {
+    let open_val = 0, unreal = 0;
+    for (const p of this.positions.values()) { open_val += p.value; unreal += p.upnl; }
+    const equity_now = this.cash + open_val;
+    const line = [];
+    for (const mint of this.line.slice(-40)) {
+      const c = this.coins.get(mint);
+      if (!c) continue;
+      line.push({
+        id: c.id, mint: c.mint, symbol: c.symbol, name: c.name,
+        age: now() - c.created, state: c.state, verdict: c.verdict,
+        reasons: c.reasons, arm: c.arm, liq: c.liq,
+        top: c.top_share, price: c.price,
+        change: c.price0 ? (c.price / c.price0 - 1) : 0.0,
+        mayhem: c.mayhem
+      });
+    }
+    const positions = Array.from(this.positions.values())
+      .sort((a, b) => b.opened - a.opened)
+      .map((p) => ({
+        mint: p.mint, id: p.mint.slice(0, 6), symbol: p.symbol, name: p.name,
+        entry: p.entry, price: p.price, size: p.size, value: p.value,
+        upnl: p.upnl, upnl_pct: p.upnl_pct, age: now() - p.opened,
+        mfe: p.mfe, tokens: p.tokens
+      }));
+    const trades = this.trades.slice(0, 40);
+    const closed = this.stats.wins + this.stats.losses;
+    const stats = {
+      detected: this.stats.detected, skipped: this.stats.skipped,
+      accepted: this.stats.accepted, rejected: this.stats.rejected,
+      wins: this.stats.wins, losses: this.stats.losses,
+      realised: this.stats.realised, peak: this.stats.peak, max_dd: this.stats.max_dd,
+      bankroll: this.cash, equity: equity_now, unreal: unreal,
+      pnl: equity_now - CFG.bankroll,
+      pnl_pct: (equity_now - CFG.bankroll) / CFG.bankroll,
+      closed: closed,
+      win_rate: closed ? this.stats.wins / closed : 0.0,
+      check_ms: this.stats.check_ms,
+      avg_check_ms: this.stats.check_ms.length
+        ? this.stats.check_ms.reduce((a, b) => a + b, 0) / this.stats.check_ms.length : 0,
+      open: this.positions.size
+    };
+    return {
+      now: now(), uptime: now() - this.t0, sol_usd: this.sol_usd,
+      cfg: CFG, feed: this.feed, stats: stats,
+      line: line, positions: positions, trades: trades,
+      equity: this.equity.slice(-240).map((p) => [p[0], p[1]])
+    };
+  }
+}
+/* ENGINE-END */
+</script>
+
+<script>
+const ENGINE = new Engine();
+ENGINE.start();
+
+const CV = document.getElementById('line'), ctx = CV.getContext('2d');
+const SP = document.getElementById('spark'), sctx = SP.getContext('2d');
+const GATES = [
+  {key:'holders', label:'HOLDER CONCENTRATION'},
+  {key:'liquidity', label:'LIQUIDITY'},
+  {key:'mint', label:'MINT AUTHORITY'},
+];
+let S = null, coins = new Map(), prevVerdict = new Map(), lastArm = {}, armCounts = {holders:0,liquidity:0,mint:0,other:0};
+
+function fit(c){const r=c.getBoundingClientRect(),d=devicePixelRatio||1;c.width=r.width*d;c.height=r.height*d;
+  const x=c.getContext('2d');x.setTransform(d,0,0,d,0,0);return {w:r.width,h:r.height};}
+
+function money(v){const s=v<0?'-':'';return s+'$'+Math.abs(v).toFixed(2);}
+function pct(v){return (v*100).toFixed(1)+'%';}
+function shortP(v){ if(!v) return '—'; if(v>=0.01) return v.toFixed(4); if(v>=0.0001) return v.toFixed(6); return v.toExponential(2);}
+
+function gateX(i,w){ return w*0.30 + i*(w*0.155); }
+
+function drawLine(t){
+  const {w,h} = fit(CV);
+  ctx.clearRect(0,0,w,h);
+  const ox = w*0.5, oy = 34, r=20;
+  ctx.save();
+  ctx.strokeStyle='rgba(155,123,255,.45)'; ctx.lineWidth=2;
+  for(let i=0;i<7;i++){
+    const a = Math.PI*0.15 + i*(Math.PI*0.7/6);
+    const wob = Math.sin(t/520 + i)*10;
+    ctx.beginPath(); ctx.moveTo(ox,oy);
+    ctx.quadraticCurveTo(ox+Math.cos(a)*40, oy+30+wob*0.4, ox+Math.cos(a)*62, oy+44+wob);
+    ctx.stroke();
+  }
+  ctx.fillStyle='#0b0e13'; ctx.beginPath(); ctx.arc(ox,oy,r,0,7); ctx.fill();
+  ctx.strokeStyle='#2b3644'; ctx.lineWidth=2; ctx.stroke();
+  ctx.fillStyle='#9b7bff'; ctx.beginPath(); ctx.arc(ox-6,oy-3,2.4,0,7); ctx.fill();
+  ctx.beginPath(); ctx.arc(ox+6,oy-3,2.4,0,7); ctx.fill();
+  ctx.restore();
+
+  const ty = h*0.62;
+  ctx.strokeStyle='#16202b'; ctx.lineWidth=26; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(24,ty); ctx.lineTo(w-24,ty); ctx.stroke();
+  ctx.strokeStyle='#1d2a38'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.moveTo(24,ty); ctx.lineTo(w-24,ty); ctx.stroke();
+  for(let x=24;x<w-24;x+=26){ctx.strokeStyle='rgba(57,208,255,.06)';ctx.beginPath();ctx.moveTo(x,ty-13);ctx.lineTo(x,ty+13);ctx.stroke();}
+
+  GATES.forEach((g,i)=>{
+    const gx = gateX(i,w);
+    const active = lastArm[g.key] && (t - lastArm[g.key]) < 900;
+    ctx.strokeStyle = active ? 'rgba(255,77,94,.9)' : 'rgba(120,140,160,.35)';
+    ctx.lineWidth = active ? 4 : 2;
+    ctx.beginPath(); ctx.moveTo(gx, ty-34); ctx.lineTo(gx, ty-8); ctx.stroke();
+    const headY = active ? ty-14 : ty-40;
+    ctx.fillStyle = active ? '#ff4d5e' : '#22303f';
+    ctx.fillRect(gx-11, headY, 22, 9);
+    ctx.fillStyle = active ? '#ff8a95' : '#5b6b7c';
+    ctx.font='9px ui-monospace,monospace'; ctx.textAlign='center';
+    ctx.fillText(g.label, gx, ty-52);
+    ctx.fillStyle='#2a3644';
+    ctx.fillRect(gx-1, ty-46, 2, 6);
+  });
+
+  const tt = Date.now();
+  for(const c of coins.values()){
+    const age = (tt - c.born)/1000;
+    let x, y = ty, alpha = 1, r0 = 15;
+    const g1 = gateX(0,w), g2 = gateX(1,w), g3 = gateX(2,w);
+    if(c.state==='incoming'){ x = 40 + (g1-40)*Math.min(1, age/2.8); }
+    else if(c.state==='inspecting'){ x = g1 + Math.sin(age*4)*4 + 10; }
+    else if(c.state==='accepted' || c.state==='traded'){
+      const since = (tt - (c.verdictAt||tt))/1000;
+      x = g3 + 30 + Math.min(1, since/2.2)*(w-40-(g3+30));
+      if(since>7.0){ alpha = Math.max(0, 1-(since-7.0)/1.5); }
+    } else if(c.state==='rejected' || c.state==='skipped'){
+      const since = (tt - (c.verdictAt||tt))/1000;
+      x = g1 + 10;
+      y = ty + 16*since + 14*since*since;
+      alpha = Math.max(0, 1 - since/8.0);
+      r0 = 15*(1-Math.min(0.45,since/6));
+    } else { x = 40; }
+    if(alpha<=0.02) continue;
+    ctx.save(); ctx.globalAlpha = alpha;
+    const col = c.state==='rejected' ? '#ff4d5e' : c.state==='skipped' ? '#ffb020'
+              : (c.state==='accepted'||c.state==='traded') ? '#22e07a'
+              : c.state==='inspecting' ? '#39d0ff' : '#6f8199';
+    ctx.fillStyle='#0b1017'; ctx.strokeStyle=col; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.arc(x,y,r0,0,7); ctx.fill(); ctx.stroke();
+    ctx.fillStyle=col; ctx.font='8px ui-monospace,monospace'; ctx.textAlign='center';
+    ctx.fillText((c.symbol||'?').slice(0,5), x, y+3);
+    if(c.state==='rejected' || c.state==='skipped'){
+      ctx.fillStyle = c.state==='rejected' ? '#ff8a95' : '#ffc861';
+      ctx.font='9px ui-monospace,monospace'; ctx.textAlign='left';
+      const tag = (c.state==='rejected'?'✕ ':'— ')+(c.reasons&&c.reasons[0]?c.reasons[0]:'rug check');
+      ctx.fillText(tag.slice(0,34), Math.min(x+20, w-230), y-8);
+    }
+    ctx.restore();
+  }
+  ctx.fillStyle='#43525f'; ctx.font='9.5px ui-monospace,monospace'; ctx.textAlign='left';
+  ctx.fillText('NEW COIN →', 26, ty+34);
+  ctx.textAlign='right'; ctx.fillText('→ OPEN TRADE', w-26, ty+34);
+}
+
+function drawSpark(){
+  const {w,h} = fit(SP); sctx.clearRect(0,0,w,h);
+  const pts = (S&&S.equity)||[]; if(pts.length<2){return;}
+  const vs = pts.map(p=>p[1]); const mn = Math.min(...vs), mx = Math.max(...vs);
+  const pad = (mx-mn)*0.15 || 1;
+  const x = i => 6 + i*(w-12)/(pts.length-1);
+  const y = v => h-8 - ((v-(mn-pad))/((mx+pad)-(mn-pad)))*(h-16);
+  const base = y(100);
+  sctx.strokeStyle='#1b2430'; sctx.setLineDash([3,3]); sctx.beginPath();
+  sctx.moveTo(0,base); sctx.lineTo(w,base); sctx.stroke(); sctx.setLineDash([]);
+  const up = vs[vs.length-1] >= 100;
+  const grad = sctx.createLinearGradient(0,0,0,h);
+  grad.addColorStop(0, up?'rgba(34,224,122,.28)':'rgba(255,77,94,.28)');
+  grad.addColorStop(1,'rgba(0,0,0,0)');
+  sctx.beginPath(); sctx.moveTo(x(0),y(vs[0]));
+  vs.forEach((v,i)=>sctx.lineTo(x(i),y(v)));
+  sctx.lineTo(x(vs.length-1),h); sctx.lineTo(x(0),h); sctx.closePath();
+  sctx.fillStyle=grad; sctx.fill();
+  sctx.beginPath(); sctx.moveTo(x(0),y(vs[0]));
+  vs.forEach((v,i)=>sctx.lineTo(x(i),y(v)));
+  sctx.strokeStyle= up?'#22e07a':'#ff4d5e'; sctx.lineWidth=1.6; sctx.stroke();
+}
+
+function feedBadge(){
+  const fb = document.getElementById('feedbadge');
+  const f = ENGINE.feed;
+  const stale = f.status==='live' && f.last_event && (S.now - f.last_event) > 25;
+  let cls = '', label = f.status;
+  if (f.status === 'live' && !stale) { cls = 'live'; label = 'live'; }
+  else if (f.status === 'live' && stale) { cls = 'warn'; label = 'stalled ' + Math.round(S.now - f.last_event) + 's'; }
+  else if (f.status === 'reconnecting') { cls = 'bad'; label = 'reconnecting #' + f.reconnects; }
+  else { cls = 'warn'; label = 'connecting'; }
+  fb.className = 'badge ' + cls;
+  fb.innerHTML = '<span class="dot"></span><b>' + label + '</b>';
+}
+
+function render(){
+  if(!S) return;
+  const st = S.stats;
+  document.getElementById('solp').textContent = '$'+S.sol_usd.toFixed(2);
+  document.getElementById('up').textContent = Math.floor(S.uptime/60)+'m'+String(Math.floor(S.uptime%60)).padStart(2,'0')+'s';
+  feedBadge();
+  document.getElementById('k-cash').textContent = money(st.bankroll);
+  document.getElementById('k-cash-s').textContent = 'start $100.00';
+  document.getElementById('k-eq').textContent = money(st.equity);
+  const pnl = st.pnl, pnlEl = document.getElementById('k-pnl');
+  pnlEl.textContent = (pnl>=0?'+':'')+money(pnl);
+  pnlEl.className = 'v '+(pnl>=0?'pos':'neg');
+  document.getElementById('k-pnl-s').textContent = (pnl>=0?'+':'')+pct(st.pnl_pct)+' · realised '+money(st.realised);
+  document.getElementById('k-open').textContent = st.open;
+  document.getElementById('k-open-s').textContent = 'unrealised '+money(st.unreal);
+  document.getElementById('k-wr').textContent = st.closed? (st.win_rate*100).toFixed(0)+'%' : '—';
+  document.getElementById('k-wr-s').textContent = st.closed+ ' closed · '+st.wins+'W / '+st.losses+'L';
+  document.getElementById('k-det').textContent = st.detected;
+  document.getElementById('k-det-s').textContent = st.accepted+' passed · '+st.rejected+' rejected';
+  document.getElementById('eq-em').textContent = money(st.equity);
+
+  const total = Object.values(armCounts).reduce((a,b)=>a+b,0)||1;
+  document.getElementById('arms').innerHTML = GATES.map(g=>{
+    const n = armCounts[g.key]||0, p = Math.round(n/total*100);
+    return `<div class="arm"><div class="name">${g.label.split(' ')[0]}</div>
+      <div class="track"><i style="width:${p}%"></i></div><div class="n">${n}</div></div>`;
+  }).join('') + `<div class="arm" style="color:#7b8b9c;font-size:10.5px;margin-top:2px">
+      checks: ${st.check_ms&&st.check_ms.length?Math.round(st.avg_check_ms)+'ms avg':'—'} · spacing ${S.cfg.check_spacing}s</div>`;
+
+  const ob = document.getElementById('open-tb');
+  ob.innerHTML = S.positions.length? S.positions.map(p=>`
+    <tr><td><span class="sym">${p.symbol}</span><div class="sub">${p.id}</div></td>
+      <td>${shortP(p.entry)}</td><td>${shortP(p.price)}</td><td>${money(p.size)}</td>
+      <td>${money(p.value)}</td>
+      <td class="${p.upnl>=0?'pos':'neg'}">${(p.upnl>=0?'+':'')+money(p.upnl)}<div class="sub">${pct(p.upnl_pct)}</div></td>
+      <td>${pct(p.mfe)}</td><td>${p.age.toFixed(0)}s</td></tr>`).join('')
+    : '<tr><td colspan="8" class="empty">no open trades yet</td></tr>';
+
+  const lb = document.getElementById('log-tb');
+  lb.innerHTML = S.trades.length? S.trades.map(t=>`
+    <tr><td><span class="sym">${t.symbol}</span><div class="sub">${t.mint}</div></td>
+      <td>${shortP(t.entry)}</td><td>${shortP(t.exit)}</td><td>${money(t.size)}</td>
+      <td class="${t.pnl>=0?'pos':'neg'}">${(t.pnl>=0?'+':'')+money(t.pnl)}</td>
+      <td class="${t.pnl>=0?'pos':'neg'}">${(t.pnl_pct>=0?'+':'')+pct(t.pnl_pct)}</td>
+      <td>${pct(t.mfe)}</td><td>${t.held.toFixed(0)}s</td>
+      <td><span class="sub">${t.reason}</span></td></tr>`).join('')
+    : '<tr><td colspan="9" class="empty">no closed trades yet</td></tr>';
+
+  const f = S.feed;
+  document.getElementById('feed').innerHTML =
+    `<div>frames <b>${f.frames}</b></div><div>create events <b>${f.creates}</b></div>
+     <div>trade events parsed <b>${f.trades}</b></div><div>trades on watched coins <b>${f.trade_watch}</b></div>
+     <div>reconnects <b>${f.reconnects}</b></div><div>feed errors <b>${f.errs}</b></div>
+     <div>rpc calls <b>${ENGINE.rpc_calls}</b> · errors <b>${ENGINE.rpc_errors}</b></div>
+     <div>last event <b>${f.last_event?Math.max(0,Math.round(S.now-f.last_event))+'s ago':'—'}</b></div>
+     <div>rule set <b>SL ${(S.cfg.sl*100).toFixed(1)}% · TP ${(S.cfg.tp*100).toFixed(0)}% · hold ${S.cfg.max_hold}s · $${S.cfg.position}/trade</b></div>`;
+}
+
+function poll(){
+  try{
+    S = ENGINE.state();
+    for(const c of S.line){
+      const key = c.mint;
+      if(!coins.has(key)) coins.set(key,{born:Date.now(), state:null, symbol:c.symbol, verdictAt:null, reasons:[]});
+      const o = coins.get(key);
+      if(o.state!==c.state){
+        o.state = c.state;
+        if(c.state==='rejected'||c.state==='skipped'||c.state==='accepted'||c.state==='traded') o.verdictAt = Date.now();
+        if(c.state==='rejected' && !prevVerdict.has(key+'v')){
+          prevVerdict.set(key+'v',1);
+          const arm = c.arm||'other'; armCounts[arm]=(armCounts[arm]||0)+1; lastArm[arm]=Date.now();
+        }
+      }
+      o.reasons = c.reasons||[];
+    }
+    const t = Date.now();
+    for(const [k,o] of coins){ if((o.state==='rejected'||o.state==='skipped') && o.verdictAt && t-o.verdictAt>9000) coins.delete(k);
+      if((o.state==='accepted'||o.state==='traded') && o.verdictAt && t-o.verdictAt>9000) coins.delete(k); }
+    if(coins.size>60){ const ks=[...coins.keys()].slice(0,coins.size-60); ks.forEach(k=>coins.delete(k)); }
+    render();
+  }catch(e){
+    const fb = document.getElementById('feedbadge');
+    fb.className='badge bad'; fb.innerHTML='<span class="dot"></span><b>error</b>';
+  }
+}
+function loop(t){ drawLine(t); requestAnimationFrame(loop); }
+requestAnimationFrame(loop);
+setInterval(drawSpark, 900);
+poll(); setInterval(poll, 1000);
+</script>
+</body>
+</html>
