@@ -180,9 +180,97 @@ class Engine {
   start() {
     if (this._started) return;
     this._started = true;
-    this.connect();
+    this.race();
     setInterval(() => this.sweepOnce(), 500);
     this.solPrice();
+    // A public endpoint can accept the subscription and then go quiet without
+    // closing the socket. Treat 30s of silence on a live feed as a dead feed.
+    setInterval(() => {
+      if (!this.ws) return;
+      if (this.feed.status === 'live' && (now() - this.feed.last_event) > 30) {
+        this.feed.status = 'reconnecting';
+        this.feed.reconnects++;
+        this._fails++;
+        if (this._fails >= 2) { this._epi++; this._fails = 0; }
+        try { this.ws.close(); } catch (e) {}
+      }
+    }, 5000);
+  }
+
+  subscribeMsg() {
+    return JSON.stringify({
+      jsonrpc: "2.0", id: 1, method: "logsSubscribe",
+      params: [{ mentions: [PUMP_PROGRAM_ID] }, { commitment: "processed" }]
+    });
+  }
+
+  // Open every endpoint at once and keep whichever delivers a notification
+  // first. A public endpoint can accept the subscription and then stay silent,
+  // and the official one refuses some browser origins outright, so waiting on
+  // one endpoint in turn can leave the page dead for a minute or more.
+  race() {
+    let settled = false;
+    let pending = WSS_ENDPOINTS.length;
+    this.feed.status = "connecting";
+    WSS_ENDPOINTS.forEach((url) => {
+      let ws;
+      try { ws = new WebSocket(url); } catch (e) { pending--; return; }
+      const timer = setTimeout(() => {
+        if (!settled) { try { ws.close(); } catch (e) {} }
+      }, 12000);
+      ws.onopen = () => {
+        try { ws.send(this.subscribeMsg()); } catch (e) {}
+      };
+      ws.onmessage = (ev) => {
+        const raw = String(ev.data);
+        if (settled) { try { ws.close(); } catch (e) {} return; }
+        if (raw.indexOf("logsNotification") === -1) return;
+        settled = true;
+        clearTimeout(timer);
+        this.feed.endpoint = url;
+        this.feed.status = "live";
+        this.feed.sub_ok = true;
+        this._fails = 0;
+        this.attach(ws);
+        this.feed.frames++;
+        this.feed.last_event = now();
+        this.handleFrame(raw);
+      };
+      ws.onerror = () => { this.feed.errs++; };
+      ws.onclose = () => {
+        clearTimeout(timer);
+        if (settled) return;
+        pending--;
+        if (pending <= 0) {
+          this.feed.status = "reconnecting";
+          this.feed.reconnects++;
+          this.retry();
+        }
+      };
+    });
+  }
+
+  // Wire a winning socket up for normal streaming and reconnects.
+  attach(ws) {
+    this.ws = ws;
+    ws.onopen = () => {
+      try { ws.send(this.subscribeMsg()); } catch (e) { this.feed.errs++; }
+    };
+    ws.onmessage = (ev) => {
+      this.feed.frames++;
+      this.feed.last_event = now();
+      this.handleFrame(ev.data);
+    };
+    ws.onerror = () => { this.feed.errs++; };
+    ws.onclose = () => {
+      if (this.ws !== ws) return;
+      this.feed.sub_ok = false;
+      this.feed.status = "reconnecting";
+      this.feed.reconnects++;
+      this._fails++;
+      if (this._fails >= 2) { this._epi++; this._fails = 0; }
+      this.retry();
+    };
   }
 
   connect() {
